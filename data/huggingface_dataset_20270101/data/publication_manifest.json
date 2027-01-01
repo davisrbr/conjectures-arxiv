@@ -1,0 +1,51 @@
+{
+  "conjectures_by_decision": {
+    "publish_text": 5726,
+    "withhold_text": 6959
+  },
+  "conjectures_by_license_family": {
+    "arxiv_nonexclusive_distrib": 6959,
+    "cc_by": 4484,
+    "cc_by_nc_nd": 553,
+    "cc_by_nc_sa": 302,
+    "cc_by_sa": 137,
+    "missing": 250
+  },
+  "conjectures_by_license_url": {
+    "(missing)": 250,
+    "https://arxiv.org/licenses/nonexclusive-distrib/1.0/": 6959,
+    "https://creativecommons.org/licenses/by-nc-nd/4.0/": 553,
+    "https://creativecommons.org/licenses/by-nc-sa/4.0/": 302,
+    "https://creativecommons.org/licenses/by-sa/4.0/": 137,
+    "https://creativecommons.org/licenses/by/4.0/": 4484
+  },
+  "conjectures_by_reason": {
+    "arxiv_nonexclusive_distribution_license": 6959,
+    "creativecommons_license_treated_as_publishable": 4621,
+    "creativecommons_noncommercial_license_allowed_for_noncommercial_release": 855,
+    "missing_license_treated_as_publishable": 250
+  },
+  "conjectures_total": 12685,
+  "conjectures_with_latest_label": 12685,
+  "conjectures_with_public_text": 5726,
+  "conjectures_withheld_text": 6959,
+  "generated_at": "2027-01-01T17:12:57Z",
+  "latest_labels_by_class": {
+    "not_real_conjecture": 6350,
+    "real_open_conjecture": 6119,
+    "uncertain": 216
+  },
+  "latest_labels_by_model": {
+    "gpt-5-mini": 1470,
+    "gpt-5.4-mini": 9919,
+    "gpt-6.2-sol": 1296
+  },
+  "papers_total": 78540,
+  "publication_policy_version": "hf-publication-v2",
+  "published_at_focus_range_end": "2026-12-31",
+  "published_at_focus_range_start": "2025-12-30",
+  "published_at_outlier_paper_count": 168,
+  "published_at_range_end": "2026-12-31",
+  "published_at_range_start": "2017-02-02",
+  "repo_id": "davisrbr/openconjecture"
+}

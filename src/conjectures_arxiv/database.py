@@ -438,6 +438,7 @@ class Database:
         model: str,
         limit: int | None = None,
         only_unlabeled: bool = True,
+        skip_any_labeled: bool = False,
     ) -> list[dict[str, Any]]:
         sql = """
             SELECT
@@ -458,7 +459,13 @@ class Database:
         """
 
         params: list[Any] = []
-        if only_unlabeled:
+        if skip_any_labeled:
+            sql += """
+            WHERE NOT EXISTS (
+                SELECT 1 FROM conjecture_llm_labels l WHERE l.conjecture_id = c.id
+            )
+            """
+        elif only_unlabeled:
             sql += """
             LEFT JOIN conjecture_llm_labels l
                 ON l.conjecture_id = c.id
@@ -939,15 +946,16 @@ class Database:
     def export_llm_real_conjectures(
         self,
         *,
-        model: str,
+        model: str | None,
         output_dir: str | Path,
         min_confidence: float = 0.0,
     ) -> dict[str, Path]:
         out_dir = Path(output_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        jsonl_path = out_dir / f"real_conjectures_{model.replace('/', '_')}.jsonl"
-        csv_path = out_dir / f"real_conjectures_{model.replace('/', '_')}.csv"
+        suffix = (model or "latest").replace("/", "_")
+        jsonl_path = out_dir / f"real_conjectures_{suffix}.jsonl"
+        csv_path = out_dir / f"real_conjectures_{suffix}.csv"
 
         cursor = self.conn.execute(
             """
@@ -974,16 +982,20 @@ class Database:
                 l.assessment_version,
                 l.rationale,
                 l.evidence_snippet,
-                l.created_at
+                l.created_at,
+                l.model
             FROM conjectures c
             JOIN papers p ON p.arxiv_id = c.arxiv_id
             JOIN conjecture_llm_labels l ON l.conjecture_id = c.id
-            WHERE l.model = ?
+            WHERE (l.model = ? OR (? IS NULL AND l.id = (
+                SELECT id FROM conjecture_llm_labels WHERE conjecture_id = c.id
+                ORDER BY created_at DESC, id DESC LIMIT 1
+            )))
               AND l.label = 'real_open_conjecture'
               AND l.confidence >= ?
             ORDER BY l.confidence DESC, c.id
             """,
-            (model, min_confidence),
+            (model, model, min_confidence),
         )
 
         records: list[dict[str, Any]] = []
@@ -1013,6 +1025,7 @@ class Database:
                     "rationale": row[20],
                     "evidence_snippet": row[21],
                     "labeled_at": row[22],
+                    "label_model": row[23],
                 }
             )
 
@@ -1100,6 +1113,9 @@ class Database:
             for record in public_conjectures
             if record["latest_label"] is not None
         )
+        latest_models = Counter(
+            record["latest_label_model"] for record in public_conjectures if record["latest_label_model"]
+        )
         published_dates = [
             str(record["published_at"])[:10]
             for record in public_papers
@@ -1117,6 +1133,7 @@ class Database:
             "conjectures_withheld_text": decision_counts.get("withhold_text", 0),
             "conjectures_with_latest_label": labeled_count,
             "latest_labels_by_class": dict(sorted(latest_label_counts.items())),
+            "latest_labels_by_model": dict(sorted(latest_models.items())),
             "conjectures_by_decision": dict(sorted(decision_counts.items())),
             "conjectures_by_reason": dict(sorted(reason_counts.items())),
             "conjectures_by_license_family": dict(sorted(family_counts.items())),
@@ -1174,31 +1191,40 @@ class Database:
         if focus_start and focus_end:
             if outlier_count > 0:
                 published_range = (
-                    f"most recently ingested papers currently published between {focus_start} and {focus_end}, "
-                    f"alongside {outlier_count} older papers retained from earlier snapshots"
+                    f"Most papers date from {focus_start} through {focus_end}. "
+                    f"The dataset also includes {outlier_count:,} older papers."
                 )
             else:
-                published_range = f"papers currently published between {focus_start} and {focus_end}"
+                published_range = f"The papers date from {focus_start} through {focus_end}."
         label_counts = manifest.get("latest_labels_by_class", {})
+        def plural(count, noun):
+            return noun if count == 1 else noun + "s"
+
+        opened = label_counts.get("real_open_conjecture", 0)
         open_conjecture_line = (
-            "OpenConjecture is currently composed of "
-            f"**{label_counts.get('real_open_conjecture', 0)}** open conjectures."
+            "The models identified "
+            f"**{opened:,}** likely open {plural(opened, 'conjecture')}."
         )
         snapshot_counts = (
-            "This snapshot currently contains "
-            f"{manifest['conjectures_total']} extracted candidate conjecture records from "
-            f"{manifest['papers_total']} papers announced on arXiv's math page"
+            "This snapshot contains "
+            f"{manifest['conjectures_total']:,} candidate {plural(manifest['conjectures_total'], 'conjecture')} from "
+            f"{manifest['papers_total']:,} {plural(manifest['papers_total'], 'paper')} announced on arXiv's math page."
         )
         if published_range:
-            snapshot_counts += f", with {published_range}"
+            snapshot_counts += f" {published_range}"
+        models = ", ".join(
+            f"{count:,} from `{model}`" for model, count in manifest["latest_labels_by_model"].items()
+        )
+        if models:
+            snapshot_counts += f"\n\nEach candidate contributes its latest label to the totals ({models})."
         snapshot_counts += (
-            ". GPT-5 Mini labeled "
-            f"{label_counts.get('not_real_conjecture', 0)} records as `not_real_conjecture` "
-            f"and {label_counts.get('uncertain', 0)} as `uncertain`. "
+            " The models classified "
+            f"{label_counts.get('not_real_conjecture', 0):,} records as `not_real_conjecture` "
+            f"and {label_counts.get('uncertain', 0):,} as `uncertain`.\n\n"
             "Under the current publication policy "
             f"(`{manifest['publication_policy_version']}`), "
-            f"{manifest['conjectures_with_public_text']} conjectures are published with text and "
-            f"{manifest['conjectures_withheld_text']} are included as metadata-only records because "
+            f"{manifest['conjectures_with_public_text']:,} candidates include text and "
+            f"{manifest['conjectures_withheld_text']:,} include only metadata because "
             "their licensing is more restrictive."
         )
         card_image_section = ""
@@ -1235,7 +1261,7 @@ class Database:
             "papers. The pipeline in "
             f"[`conjectures-arxiv`]({SOURCE_REPO_URL}) ingests recent papers announced on arXiv's "
             "math page, extracts "
-            "conjecture-like blocks from source LaTeX, labels each candidate with GPT-5 Mini, and "
+            "conjecture-like blocks from source LaTeX, labels new candidates with GPT-6.2 Sol, and "
             "scores real/open conjectures for interestingness and near-term viability.\n\n"
             f"{open_conjecture_line}\n\n"
             f"{snapshot_counts}\n\n"
@@ -1271,21 +1297,23 @@ class Database:
         if not existing_readme_text:
             return generated_readme
 
-        merged = existing_readme_text
+        merged = existing_readme_text.replace(
+            "labels each candidate with GPT-5 Mini", "labels new candidates with GPT-6.2 Sol"
+        )
         replacements = [
             (
-                r"OpenConjecture is currently composed of .*? open conjectures\.",
+                r"(?:OpenConjecture is currently composed of|The models identified) .*? open conjectures?\.",
                 Database._extract_required_section(
                     generated_readme,
-                    r"OpenConjecture is currently composed of .*? open conjectures\.",
+                    r"(?:OpenConjecture is currently composed of|The models identified) .*? open conjectures?\.",
                 ),
                 True,
             ),
             (
-                r"This snapshot currently contains .*? more restrictive\.",
+                r"This snapshot (?:currently )?contains .*? more restrictive\.",
                 Database._extract_required_section(
                     generated_readme,
-                    r"This snapshot currently contains .*? more restrictive\.",
+                    r"This snapshot (?:currently )?contains .*? more restrictive\.",
                     flags=re.DOTALL,
                 ),
                 True,

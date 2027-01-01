@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import json
 import posixpath
@@ -937,70 +938,92 @@ class LLMFilterRunner:
         model: str,
         limit: int | None = None,
         only_unlabeled: bool = True,
+        skip_any_labeled: bool = False,
+        workers: int = 1,
         context_window_lines: int = 20,
         batch_size: int = 1,
         sleep_seconds: float = 0.0,
     ) -> LLMFilterRunSummary:
-        candidates = self.db.list_conjectures_for_llm(model=model, limit=limit, only_unlabeled=only_unlabeled)
+        candidates = self.db.list_conjectures_for_llm(
+            model=model, limit=limit, only_unlabeled=only_unlabeled, skip_any_labeled=skip_any_labeled
+        )
 
         processed = 0
         failures = 0
         label_counts: Counter[str] = Counter()
 
-        for chunk in _chunked(candidates, max(1, batch_size)):
-            batch_items: list[dict[str, Any]] = []
-            for candidate in chunk:
+        def batches():
+            nonlocal failures
+            for chunk in _chunked(candidates, max(1, batch_size)):
+                batch_items: list[dict[str, Any]] = []
+                for candidate in chunk:
+                    try:
+                        context_window = self.context_provider.get_context(candidate, window_lines=context_window_lines)
+                        batch_items.append(
+                            {
+                                "conjecture_id": int(candidate["conjecture_id"]),
+                                "record": candidate,
+                                "context_window": context_window,
+                            }
+                        )
+                    except Exception:  # noqa: BLE001
+                        failures += 1
+
+                if batch_items:
+                    yield batch_items
+
+        # Only model calls run concurrently. Keep source retrieval and SQLite writes
+        # on this thread and limit outstanding requests even on quota failures.
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            pending = deque()
+            remaining = batches()
+            while True:
+                while len(pending) < workers:
+                    items = next(remaining, None)
+                    if items is None:
+                        break
+                    pending.append((items, pool.submit(self.classifier.classify_batch, items=items)))
+                if not pending:
+                    break
+                batch_items, future = pending.popleft()
                 try:
-                    context_window = self.context_provider.get_context(candidate, window_lines=context_window_lines)
-                    batch_items.append(
-                        {
-                            "conjecture_id": int(candidate["conjecture_id"]),
-                            "record": candidate,
-                            "context_window": context_window,
-                        }
-                    )
-                except Exception:  # noqa: BLE001
-                    failures += 1
-
-            if not batch_items:
-                continue
-
-            try:
-                batch_results = self.classifier.classify_batch(items=batch_items)
-            except Exception:  # noqa: BLE001
-                failures += len(batch_items)
-                if sleep_seconds > 0:
-                    time.sleep(sleep_seconds)
-                continue
-
-            for item in batch_items:
-                conjecture_id = int(item["conjecture_id"])
-                classification = batch_results.get(conjecture_id)
-                if classification is None:
-                    failures += 1
+                    batch_results = future.result()
+                except Exception as exc:  # noqa: BLE001
+                    if getattr(exc, "code", None) in ("credit_balance_exhausted", "insufficient_quota"):
+                        raise RuntimeError("OpenAI API credits exhausted. Resume labeling after funding the project.") from exc
+                    failures += len(batch_items)
+                    if sleep_seconds > 0:
+                        time.sleep(sleep_seconds)
                     continue
 
-                self.db.upsert_llm_label(
-                    conjecture_id=conjecture_id,
-                    model=model,
-                    label=classification.label,
-                    confidence=classification.confidence,
-                    interestingness_score=classification.interestingness_score,
-                    interestingness_confidence=classification.interestingness_confidence,
-                    interestingness_rationale=classification.interestingness_rationale,
-                    viability_score=classification.viability_score,
-                    viability_confidence=classification.viability_confidence,
-                    viability_rationale=classification.viability_rationale,
-                    assessment_version=classification.assessment_version,
-                    rationale=classification.rationale,
-                    evidence_snippet=classification.evidence_snippet,
-                    raw_response_json=classification.raw_response_json,
-                )
-                label_counts[classification.label] += 1
-                processed += 1
+                for item in batch_items:
+                    conjecture_id = int(item["conjecture_id"])
+                    classification = batch_results.get(conjecture_id)
+                    if classification is None:
+                        failures += 1
+                        continue
 
-            if sleep_seconds > 0:
-                time.sleep(sleep_seconds)
+                    self.db.upsert_llm_label(
+                        conjecture_id=conjecture_id,
+                        model=model,
+                        label=classification.label,
+                        confidence=classification.confidence,
+                        interestingness_score=classification.interestingness_score,
+                        interestingness_confidence=classification.interestingness_confidence,
+                        interestingness_rationale=classification.interestingness_rationale,
+                        viability_score=classification.viability_score,
+                        viability_confidence=classification.viability_confidence,
+                        viability_rationale=classification.viability_rationale,
+                        assessment_version=classification.assessment_version,
+                        rationale=classification.rationale,
+                        evidence_snippet=classification.evidence_snippet,
+                        raw_response_json=classification.raw_response_json,
+                    )
+                    label_counts[classification.label] += 1
+                    processed += 1
+
+                if sleep_seconds > 0:
+                    time.sleep(sleep_seconds)
 
         return LLMFilterRunSummary(
             total_candidates=len(candidates),
