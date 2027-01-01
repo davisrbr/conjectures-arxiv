@@ -438,6 +438,7 @@ class Database:
         model: str,
         limit: int | None = None,
         only_unlabeled: bool = True,
+        skip_any_labeled: bool = False,
     ) -> list[dict[str, Any]]:
         sql = """
             SELECT
@@ -458,7 +459,13 @@ class Database:
         """
 
         params: list[Any] = []
-        if only_unlabeled:
+        if skip_any_labeled:
+            sql += """
+            WHERE NOT EXISTS (
+                SELECT 1 FROM conjecture_llm_labels l WHERE l.conjecture_id = c.id
+            )
+            """
+        elif only_unlabeled:
             sql += """
             LEFT JOIN conjecture_llm_labels l
                 ON l.conjecture_id = c.id
@@ -939,15 +946,16 @@ class Database:
     def export_llm_real_conjectures(
         self,
         *,
-        model: str,
+        model: str | None,
         output_dir: str | Path,
         min_confidence: float = 0.0,
     ) -> dict[str, Path]:
         out_dir = Path(output_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        jsonl_path = out_dir / f"real_conjectures_{model.replace('/', '_')}.jsonl"
-        csv_path = out_dir / f"real_conjectures_{model.replace('/', '_')}.csv"
+        suffix = (model or "latest").replace("/", "_")
+        jsonl_path = out_dir / f"real_conjectures_{suffix}.jsonl"
+        csv_path = out_dir / f"real_conjectures_{suffix}.csv"
 
         cursor = self.conn.execute(
             """
@@ -974,16 +982,20 @@ class Database:
                 l.assessment_version,
                 l.rationale,
                 l.evidence_snippet,
-                l.created_at
+                l.created_at,
+                l.model
             FROM conjectures c
             JOIN papers p ON p.arxiv_id = c.arxiv_id
             JOIN conjecture_llm_labels l ON l.conjecture_id = c.id
-            WHERE l.model = ?
+            WHERE (l.model = ? OR (? IS NULL AND l.id = (
+                SELECT id FROM conjecture_llm_labels WHERE conjecture_id = c.id
+                ORDER BY created_at DESC, id DESC LIMIT 1
+            )))
               AND l.label = 'real_open_conjecture'
               AND l.confidence >= ?
             ORDER BY l.confidence DESC, c.id
             """,
-            (model, min_confidence),
+            (model, model, min_confidence),
         )
 
         records: list[dict[str, Any]] = []
@@ -1013,6 +1025,7 @@ class Database:
                     "rationale": row[20],
                     "evidence_snippet": row[21],
                     "labeled_at": row[22],
+                    "label_model": row[23],
                 }
             )
 
@@ -1192,7 +1205,7 @@ class Database:
         if published_range:
             snapshot_counts += f", with {published_range}"
         snapshot_counts += (
-            ". GPT-5 Mini labeled "
+            ". The latest labels classify "
             f"{label_counts.get('not_real_conjecture', 0)} records as `not_real_conjecture` "
             f"and {label_counts.get('uncertain', 0)} as `uncertain`. "
             "Under the current publication policy "
@@ -1235,7 +1248,7 @@ class Database:
             "papers. The pipeline in "
             f"[`conjectures-arxiv`]({SOURCE_REPO_URL}) ingests recent papers announced on arXiv's "
             "math page, extracts "
-            "conjecture-like blocks from source LaTeX, labels each candidate with GPT-5 Mini, and "
+            "conjecture-like blocks from source LaTeX, labels new candidates with GPT-5.4 mini, and "
             "scores real/open conjectures for interestingness and near-term viability.\n\n"
             f"{open_conjecture_line}\n\n"
             f"{snapshot_counts}\n\n"
@@ -1271,7 +1284,9 @@ class Database:
         if not existing_readme_text:
             return generated_readme
 
-        merged = existing_readme_text
+        merged = existing_readme_text.replace(
+            "labels each candidate with GPT-5 Mini", "labels new candidates with GPT-5.4 mini"
+        )
         replacements = [
             (
                 r"OpenConjecture is currently composed of .*? open conjectures\.",

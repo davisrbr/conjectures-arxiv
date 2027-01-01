@@ -16,7 +16,7 @@ Finally, we used Codex (with GPT-5.4) to attempt to formalize 6 of the 20 proof 
 
 1. Ingest recent arXiv math announcements over a date range (we choose the ~past month).
 2. Extract conjecture blocks and store them with paper metadata, including arXiv category, DOI, journal reference, comments, and license.
-3. Label extracted candidates with GPT-5 Mini as `real_open_conjecture`, `not_real_conjecture`, or `uncertain`, and score real conjectures for `interestingness` and near-term solution `viability`, i.e. the tractability.
+3. Label new candidates with GPT-5.4 mini as `real_open_conjecture`, `not_real_conjecture`, or `uncertain`. Score likely open conjectures for interestingness and near-term viability. Keep earlier labels and use each candidate's latest assessment for plots and exports.
 4. (Optional) Run GPT-5.4 Thinking (xhigh) to attempt solutions on a subset of the most tractable conjectures.
 5. (Optional) Formalize the attempted solutions from (4) in Lean.
 
@@ -35,6 +35,19 @@ Optional extras:
 - Add `parquet` if you want Parquet export support: `pip install -e '.[dev,llm,parquet]'`
 - Add `huggingface` if you want Hugging Face uploads: `pip install -e '.[dev,llm,huggingface]'`
 - Set `OPENAI_API_KEY` before running `filter-llm` or `solve-llm`, and `HF_TOKEN` before running `publish-hf`
+
+## Weekly releases
+
+Run the refresh from the repository root with the project environment active. Supply a SQLite snapshot or its gzip archive and the inclusive dates to backfill. For example, to resume after December 13, 2026, run
+
+```bash
+source env.sh
+PYTHONPATH=src python scripts/refresh_snapshot.py data/conjectures_month_live_20261214.sqlite 2026-12-14 2027-01-01
+```
+
+Use the path to your own starting snapshot. On macOS, put `caffeinate -i` before `python` to prevent idle sleep. The script saves progress to a database dated by the end of the range. Rerun the same command to resume. It skips completed windows, retries missing labels and saves a compressed checkpoint. If labels are missing, keep the PR in draft and wait to publish.
+
+After the tests pass, add `--publish` to upload the dated Hugging Face export and verify its card and manifest. Include the updated README, compressed database and plots in the PR to main. The uncompressed database and paper exports exceed GitHub's file size limit.
 
 ## Lean Formalization Workspace
 
@@ -89,13 +102,13 @@ conjectures-arxiv ingest-range \
   --output-dir data/exports
 ```
 
-Label conjectures with GPT-5 Mini:
+Label conjectures with GPT-5.4 mini:
 
 ```bash
 export OPENAI_API_KEY=...
 conjectures-arxiv filter-llm \
   --db-path data/conjectures.sqlite \
-  --model gpt-5-mini \
+  --model gpt-5.4-mini \
   --batch-size 8 \
   --export-real \
   --output-dir data/exports \
@@ -108,7 +121,7 @@ Submit GPT-5.4 solver attempts on the highest-priority conjectures:
 export OPENAI_API_KEY=...
 conjectures-arxiv solve-llm \
   --db-path data/conjectures.sqlite \
-  --label-model gpt-5-mini \
+  --label-model gpt-5.4-mini \
   --limit 10
 ```
 
@@ -181,7 +194,7 @@ Artifacts:
 - `src/conjectures_arxiv/arxiv_client.py`: arXiv API client
 - `src/conjectures_arxiv/source_fetcher.py`: source download and expansion
 - `src/conjectures_arxiv/conjecture_extractor.py`: conjecture parsing
-- `src/conjectures_arxiv/llm_filter.py`: GPT-5 Mini labeling
+- `src/conjectures_arxiv/llm_filter.py`: conjecture labeling and scoring
 - `src/conjectures_arxiv/solver.py`: GPT-5.4 solver prompt and response handling
 - `src/conjectures_arxiv/database.py`: SQLite schema and exports
 - `src/conjectures_arxiv/license_policy.py`: publication license classification

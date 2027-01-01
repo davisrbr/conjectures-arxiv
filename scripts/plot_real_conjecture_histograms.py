@@ -60,7 +60,7 @@ MATH_CATEGORY_NAMES = {
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Create PNG histogram plots for labeled real conjectures.")
     parser.add_argument("--db-path", required=True)
-    parser.add_argument("--model", default="gpt-5-mini")
+    parser.add_argument("--model", help="Use only this model. Defaults to each candidate's latest label.")
     parser.add_argument("--output-dir", required=True)
     return parser.parse_args()
 
@@ -81,11 +81,14 @@ def main() -> int:
             FROM conjecture_llm_labels l
             JOIN conjectures c ON c.id = l.conjecture_id
             JOIN papers p ON p.arxiv_id = c.arxiv_id
-            WHERE l.model = ?
+            WHERE (l.model = ? OR (? IS NULL AND l.id = (
+                SELECT id FROM conjecture_llm_labels WHERE conjecture_id = c.id
+                ORDER BY created_at DESC, id DESC LIMIT 1
+            )))
               AND l.label = 'real_open_conjecture'
             ORDER BY c.id
             """,
-            (args.model,),
+            (args.model, args.model),
         ).fetchall()
     finally:
         conn.close()

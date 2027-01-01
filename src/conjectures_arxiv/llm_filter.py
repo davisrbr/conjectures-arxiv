@@ -937,11 +937,14 @@ class LLMFilterRunner:
         model: str,
         limit: int | None = None,
         only_unlabeled: bool = True,
+        skip_any_labeled: bool = False,
         context_window_lines: int = 20,
         batch_size: int = 1,
         sleep_seconds: float = 0.0,
     ) -> LLMFilterRunSummary:
-        candidates = self.db.list_conjectures_for_llm(model=model, limit=limit, only_unlabeled=only_unlabeled)
+        candidates = self.db.list_conjectures_for_llm(
+            model=model, limit=limit, only_unlabeled=only_unlabeled, skip_any_labeled=skip_any_labeled
+        )
 
         processed = 0
         failures = 0
@@ -967,7 +970,9 @@ class LLMFilterRunner:
 
             try:
                 batch_results = self.classifier.classify_batch(items=batch_items)
-            except Exception:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
+                if getattr(exc, "code", None) in ("credit_balance_exhausted", "insufficient_quota"):
+                    raise RuntimeError("OpenAI API credits exhausted. Resume labeling after funding the project.") from exc
                 failures += len(batch_items)
                 if sleep_seconds > 0:
                     time.sleep(sleep_seconds)
