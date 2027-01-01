@@ -17,7 +17,7 @@ from conjectures_arxiv.hf_publish import HuggingFacePublisher
 from conjectures_arxiv.llm_filter import GPT5MiniConjectureFilter, LLMFilterRunner
 from conjectures_arxiv.pipeline import IngestionPipeline
 
-MODEL = "gpt-5.4-mini"
+MODEL = "gpt-6.2-sol"
 REPO = "davisrbr/openconjecture"
 
 
@@ -65,7 +65,7 @@ def complete(status, notes):
 def label(db):
     runner = LLMFilterRunner(db=db, classifier=GPT5MiniConjectureFilter(model=MODEL))
     for size in (8, 4, 1):
-        result = runner.run(model=MODEL, batch_size=size, skip_any_labeled=True)
+        result = runner.run(model=MODEL, batch_size=size, skip_any_labeled=True, workers=4)
         print(result, flush=True)
         if not result.failures:
             break

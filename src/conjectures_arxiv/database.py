@@ -1248,7 +1248,7 @@ class Database:
             "papers. The pipeline in "
             f"[`conjectures-arxiv`]({SOURCE_REPO_URL}) ingests recent papers announced on arXiv's "
             "math page, extracts "
-            "conjecture-like blocks from source LaTeX, labels new candidates with GPT-5.4 mini, and "
+            "conjecture-like blocks from source LaTeX, labels new candidates with GPT-6.2 Sol, and "
             "scores real/open conjectures for interestingness and near-term viability.\n\n"
             f"{open_conjecture_line}\n\n"
             f"{snapshot_counts}\n\n"
@@ -1285,7 +1285,7 @@ class Database:
             return generated_readme
 
         merged = existing_readme_text.replace(
-            "labels each candidate with GPT-5 Mini", "labels new candidates with GPT-5.4 mini"
+            "labels each candidate with GPT-5 Mini", "labels new candidates with GPT-6.2 Sol"
         )
         replacements = [
             (

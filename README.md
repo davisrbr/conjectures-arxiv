@@ -16,7 +16,7 @@ Finally, we used Codex (with GPT-5.4) to attempt to formalize 6 of the 20 proof 
 
 1. Ingest recent arXiv math announcements over a date range (we choose the ~past month).
 2. Extract conjecture blocks and store them with paper metadata, including arXiv category, DOI, journal reference, comments, and license.
-3. Label new candidates with GPT-5.4 mini as `real_open_conjecture`, `not_real_conjecture`, or `uncertain`. Score likely open conjectures for interestingness and near-term viability. Keep earlier labels and use each candidate's latest assessment for plots and exports.
+3. Label new candidates with GPT-6.2 Sol as `real_open_conjecture`, `not_real_conjecture`, or `uncertain`. Score likely open conjectures for interestingness and near-term viability. Keep earlier labels and use each candidate's latest assessment for plots and exports.
 4. (Optional) Run GPT-5.4 Thinking (xhigh) to attempt solutions on a subset of the most tractable conjectures.
 5. (Optional) Formalize the attempted solutions from (4) in Lean.
 
@@ -102,13 +102,13 @@ conjectures-arxiv ingest-range \
   --output-dir data/exports
 ```
 
-Label conjectures with GPT-5.4 mini:
+Label conjectures with GPT-6.2 Sol:
 
 ```bash
 export OPENAI_API_KEY=...
 conjectures-arxiv filter-llm \
   --db-path data/conjectures.sqlite \
-  --model gpt-5.4-mini \
+  --model gpt-6.2-sol \
   --batch-size 8 \
   --export-real \
   --output-dir data/exports \
@@ -121,7 +121,7 @@ Submit GPT-5.4 solver attempts on the highest-priority conjectures:
 export OPENAI_API_KEY=...
 conjectures-arxiv solve-llm \
   --db-path data/conjectures.sqlite \
-  --label-model gpt-5.4-mini \
+  --label-model gpt-6.2-sol \
   --limit 10
 ```
 

@@ -3,6 +3,7 @@ from datetime import date
 import json
 from pathlib import Path
 import sys
+from threading import Barrier
 
 import pytest
 
@@ -42,6 +43,25 @@ def test_quota_stops_without_relabeling_or_publishing(snapshot, tmp_path):
     with pytest.raises(RuntimeError, match="1 candidates"):
         weekly.prepare(snapshot, snapshot.db_path, "20270101", None)
     assert not (tmp_path / "huggingface_dataset_20270101").exists()
+
+
+def test_parallel_failure_preserves_other_batch_and_old_labels(snapshot):
+    barrier = Barrier(2)
+
+    class Classifier:
+        def classify_batch(self, *, items):
+            barrier.wait(timeout=5)
+            cid = items[0]["conjecture_id"]
+            if cid == 1:
+                raise TimeoutError()
+            return {cid: weekly.GPT5MiniConjectureFilter._empty_uncertain()}
+
+    runner = LLMFilterRunner(db=snapshot, classifier=Classifier(), context_provider=StaticContextProvider())
+    result = runner.run(model=weekly.MODEL, workers=2, batch_size=1)
+    assert result.processed == result.failures == 1
+    assert snapshot.llm_label_counts(model="gpt-5-mini") == {"real_open_conjecture": 1}
+    assert snapshot.llm_label_counts(model=weekly.MODEL) == {"uncertain": 1}
+    assert weekly.missing_labels(snapshot) == 0
 
 
 def test_resume_mixed_models_and_publish(snapshot, tmp_path, monkeypatch):
