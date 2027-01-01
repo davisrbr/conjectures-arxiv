@@ -129,7 +129,10 @@ def update_readme(archive_path, manifest):
         ),
         "published_at_outlier_paper_count": manifest["published_at_outlier_paper_count"],
     }
-    snapshot = "## Current Snapshot\n\n" + "\n".join(f"- `{k}={v}`" for k, v in totals.items())
+    stamp = archive_path.name.removesuffix(".sqlite.gz").split("_")[-1]
+    links = (f"[Plots](data/plots_real_conjectures_{stamp}) · "
+             f"[Public CSV and JSONL files](https://huggingface.co/datasets/{REPO}/tree/main/data)")
+    snapshot = f"## Current Snapshot\n\n{links}\n\n" + "\n".join(f"- `{k}={v}`" for k, v in totals.items())
     text, a = re.subn(r"^The (?:current live labeled snapshot|\[latest SQLite snapshot\]).*$",
                       overview, text, flags=re.MULTILINE)
     text, b = re.subn(r"## Current Snapshot\n.*?(?=## Current Solver Pilot)", snapshot + "\n\n", text, flags=re.S)

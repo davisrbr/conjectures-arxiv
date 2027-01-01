@@ -335,7 +335,7 @@ def test_export_huggingface_dataset_redacts_restricted_text(tmp_path) -> None:
     assert "alice/conjectures-arxiv" in readme_text
     assert "nonexclusive-distrib" in readme_text
     assert "OpenConjecture, a living dataset of mathematics conjectures from the ArXiv" in readme_text
-    assert "OpenConjecture is currently composed of **1** open conjectures." in readme_text
+    assert "The models identified **1** likely open conjecture." in readme_text
     assert "configs:" in readme_text
     assert "- config_name: conjectures" in readme_text
     assert "default: true" in readme_text
@@ -391,8 +391,8 @@ def test_export_huggingface_dataset_card_includes_repo_link_and_image(tmp_path) 
     assert "github.com/davisrbr/conjectures-arxiv" in readme_text
     assert "./assets/real_conjectures_category_kde_scores.png" in readme_text
     assert "LLM-labeled conjectures, per field" in readme_text
-    assert "OpenConjecture is currently composed of **1** open conjectures." in readme_text
-    assert "This snapshot currently contains 1 extracted candidate conjecture records from 1 papers announced on arXiv's math page" in readme_text
+    assert "The models identified **1** likely open conjecture." in readme_text
+    assert "This snapshot contains 1 candidate conjecture from 1 paper announced on arXiv's math page" in readme_text
     assert "## This release includes" in readme_text
     assert "- config_name: conjectures" in readme_text
     assert "path: data/conjectures.jsonl" in readme_text
@@ -466,9 +466,9 @@ Publication section should survive too.
     assert "Custom intro paragraph that should survive." in readme_text
     assert "Keep this custom note exactly." in readme_text
     assert "Publication section should survive too." in readme_text
-    assert "OpenConjecture is currently composed of **1** open conjectures." in readme_text
+    assert "The models identified **1** likely open conjecture." in readme_text
     assert "OpenConjecture is currently composed of **999** open conjectures." not in readme_text
-    assert "This snapshot currently contains 1 extracted candidate conjecture records from 1 papers announced on arXiv's math page" in readme_text
+    assert "This snapshot contains 1 candidate conjecture from 1 paper announced on arXiv's math page" in readme_text
     assert "hf-publication-v1" not in readme_text
     assert "their licensing is more restrictive." in readme_text
     assert "Old plot description that should be replaced." not in readme_text

@@ -1113,6 +1113,9 @@ class Database:
             for record in public_conjectures
             if record["latest_label"] is not None
         )
+        latest_models = Counter(
+            record["latest_label_model"] for record in public_conjectures if record["latest_label_model"]
+        )
         published_dates = [
             str(record["published_at"])[:10]
             for record in public_papers
@@ -1130,6 +1133,7 @@ class Database:
             "conjectures_withheld_text": decision_counts.get("withhold_text", 0),
             "conjectures_with_latest_label": labeled_count,
             "latest_labels_by_class": dict(sorted(latest_label_counts.items())),
+            "latest_labels_by_model": dict(sorted(latest_models.items())),
             "conjectures_by_decision": dict(sorted(decision_counts.items())),
             "conjectures_by_reason": dict(sorted(reason_counts.items())),
             "conjectures_by_license_family": dict(sorted(family_counts.items())),
@@ -1187,31 +1191,40 @@ class Database:
         if focus_start and focus_end:
             if outlier_count > 0:
                 published_range = (
-                    f"most recently ingested papers currently published between {focus_start} and {focus_end}, "
-                    f"alongside {outlier_count} older papers retained from earlier snapshots"
+                    f"Most papers date from {focus_start} through {focus_end}. "
+                    f"The dataset also includes {outlier_count:,} older papers."
                 )
             else:
-                published_range = f"papers currently published between {focus_start} and {focus_end}"
+                published_range = f"The papers date from {focus_start} through {focus_end}."
         label_counts = manifest.get("latest_labels_by_class", {})
+        def plural(count, noun):
+            return noun if count == 1 else noun + "s"
+
+        opened = label_counts.get("real_open_conjecture", 0)
         open_conjecture_line = (
-            "OpenConjecture is currently composed of "
-            f"**{label_counts.get('real_open_conjecture', 0)}** open conjectures."
+            "The models identified "
+            f"**{opened:,}** likely open {plural(opened, 'conjecture')}."
         )
         snapshot_counts = (
-            "This snapshot currently contains "
-            f"{manifest['conjectures_total']} extracted candidate conjecture records from "
-            f"{manifest['papers_total']} papers announced on arXiv's math page"
+            "This snapshot contains "
+            f"{manifest['conjectures_total']:,} candidate {plural(manifest['conjectures_total'], 'conjecture')} from "
+            f"{manifest['papers_total']:,} {plural(manifest['papers_total'], 'paper')} announced on arXiv's math page."
         )
         if published_range:
-            snapshot_counts += f", with {published_range}"
+            snapshot_counts += f" {published_range}"
+        models = ", ".join(
+            f"{count:,} from `{model}`" for model, count in manifest["latest_labels_by_model"].items()
+        )
+        if models:
+            snapshot_counts += f"\n\nEach candidate contributes its latest label to the totals ({models})."
         snapshot_counts += (
-            ". The latest labels classify "
-            f"{label_counts.get('not_real_conjecture', 0)} records as `not_real_conjecture` "
-            f"and {label_counts.get('uncertain', 0)} as `uncertain`. "
+            " The models classified "
+            f"{label_counts.get('not_real_conjecture', 0):,} records as `not_real_conjecture` "
+            f"and {label_counts.get('uncertain', 0):,} as `uncertain`.\n\n"
             "Under the current publication policy "
             f"(`{manifest['publication_policy_version']}`), "
-            f"{manifest['conjectures_with_public_text']} conjectures are published with text and "
-            f"{manifest['conjectures_withheld_text']} are included as metadata-only records because "
+            f"{manifest['conjectures_with_public_text']:,} candidates include text and "
+            f"{manifest['conjectures_withheld_text']:,} include only metadata because "
             "their licensing is more restrictive."
         )
         card_image_section = ""
@@ -1289,18 +1302,18 @@ class Database:
         )
         replacements = [
             (
-                r"OpenConjecture is currently composed of .*? open conjectures\.",
+                r"(?:OpenConjecture is currently composed of|The models identified) .*? open conjectures?\.",
                 Database._extract_required_section(
                     generated_readme,
-                    r"OpenConjecture is currently composed of .*? open conjectures\.",
+                    r"(?:OpenConjecture is currently composed of|The models identified) .*? open conjectures?\.",
                 ),
                 True,
             ),
             (
-                r"This snapshot currently contains .*? more restrictive\.",
+                r"This snapshot (?:currently )?contains .*? more restrictive\.",
                 Database._extract_required_section(
                     generated_readme,
-                    r"This snapshot currently contains .*? more restrictive\.",
+                    r"This snapshot (?:currently )?contains .*? more restrictive\.",
                     flags=re.DOTALL,
                 ),
                 True,

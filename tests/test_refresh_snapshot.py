@@ -90,6 +90,8 @@ def test_resume_mixed_models_and_publish(snapshot, tmp_path, monkeypatch):
     weekly.refresh(snapshot.db_path.with_suffix(".sqlite.gz"), date(2026, 12, 14), date(2026, 12, 20), True)
     manifest = json.loads((published[0] / "data/publication_manifest.json").read_text())
     assert manifest["latest_labels_by_class"] == {"not_real_conjecture": 1, "real_open_conjecture": 1}
+    assert manifest["latest_labels_by_model"] == {weekly.MODEL: 2}
+    assert f"2 from `{weekly.MODEL}`" in (published[0] / "README.md").read_text()
     real = json.loads(Path("data/exports_month_live_20261220/real_conjectures_latest.jsonl").read_text())
     assert real["conjecture_id"] == 2
     assert "conjectures_month_live_20261220.sqlite.gz" in Path("README.md").read_text()

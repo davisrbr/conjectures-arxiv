@@ -2,7 +2,7 @@
 
 This project ingests recent papers announced on arXiv's math page, pulls out open conjectures, and builds a dataset from them. We use an LLM to label each conjecture by interestingness and tractability, and then use GPT-5.4 Thinking to attempt proofs of the most tractable ones. Early runs have turned up some potential successes.
 
-The current live labeled snapshot in this repo, [data/conjectures_month_live_20260712.sqlite](data/conjectures_month_live_20260712.sqlite), contains 3531 likely open conjectures from 26747 papers in the current arXiv math announcement stream. Most of those papers have `published_at` between December 30, 2025 and July 9, 2026.
+The [latest SQLite snapshot](data/conjectures_month_live_20270101.sqlite.gz) contains 6,119 likely open conjectures from 78,540 papers. Decompress the archive with gzip before opening it.
 
 - Our blog introducing the dataset can be [found here](https://davisrbrown.com/blog/openconjecture.html).
 
@@ -38,11 +38,11 @@ Optional extras:
 
 ## Weekly releases
 
-Run the refresh from the repository root with the project environment active. Supply a SQLite snapshot or its gzip archive and the inclusive dates to backfill. For example, to resume after December 13, 2026, run
+Run the refresh from the repository root with the project environment active. Supply a SQLite snapshot or its gzip archive and the inclusive dates to backfill. For example, to extend the January 1 snapshot through today, run
 
 ```bash
 source env.sh
-PYTHONPATH=src python scripts/refresh_snapshot.py data/conjectures_month_live_20261214.sqlite 2026-12-14 2027-01-01
+PYTHONPATH=src python scripts/refresh_snapshot.py data/conjectures_month_live_20270101.sqlite.gz 2027-01-01 "$(date +%F)"
 ```
 
 Use the path to your own starting snapshot. On macOS, put `caffeinate -i` before `python` to prevent idle sleep. The script saves progress to a database dated by the end of the range. Rerun the same command to resume. It skips completed windows, retries missing labels and saves a compressed checkpoint. If labels are missing, keep the PR in draft and wait to publish.
@@ -154,17 +154,15 @@ conjectures-arxiv publish-hf \
 
 ## Current Snapshot
 
-Latest labeled datasets can be found in `data/exports_month_live_20260712/*`
+[Plots](data/plots_real_conjectures_20270101) · [Public CSV and JSONL files](https://huggingface.co/datasets/davisrbr/openconjecture/tree/main/data)
 
-Current totals:
-
-- `papers_seen=26747`
-- `conjecture_candidates=4415`
-- `real_open_conjecture=3531`
-- `not_real_conjecture=858`
-- `uncertain=26`
-- `published_at_focus_range=2025-12-30..2026-07-09`
-- `published_at_outlier_paper_count=144`
+- `papers_seen=78540`
+- `conjecture_candidates=12685`
+- `not_real_conjecture=6350`
+- `real_open_conjecture=6119`
+- `uncertain=216`
+- `published_at_focus_range=2025-12-30..2026-12-31`
+- `published_at_outlier_paper_count=168`
 
 ## Current Solver Pilot
 
